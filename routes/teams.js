@@ -65,6 +65,7 @@ const instance = axios.create({
 /* GET teams listing by eventCode (from header) */
 router.get("/", function (req, res, next) {
   const eventCode = req.headers["eventcode"]; // header precisa ser "eventCode"
+  const year = parseInt(req.headers['year'], 10) || 2026;
 
   if (!eventCode) {
     console.log("NO event code")
@@ -72,8 +73,8 @@ router.get("/", function (req, res, next) {
   }
 
   // 🔹 1. Buscar o id do evento pelo eventCode
-  const sqlEvent = "SELECT idEvent FROM Events WHERE eventCode = ?";
-  db.query(sqlEvent, [eventCode], (err, eventResult) => {
+  const sqlEvent = "SELECT idEvent FROM Events WHERE eventCode = ? AND year = ?";
+  db.query(sqlEvent, [eventCode, year], (err, eventResult) => {
     if (err) {
       console.error("Erro ao buscar evento:", err);
       return res.status(500).json({ message: "Erro ao buscar evento" });

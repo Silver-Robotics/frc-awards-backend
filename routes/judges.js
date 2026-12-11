@@ -16,11 +16,12 @@ function query(sql, params) {
 // Returns all judges for the event, each with their conflict teams.
 router.get("/", async function (req, res) {
   const eventCode = req.headers["eventcode"];
+  const year = parseInt(req.headers['year'], 10) || 2026;
   if (!eventCode)
     return res.status(400).json({ message: "Header 'eventCode' é obrigatório" });
 
   try {
-    const events = await query("SELECT idEvent FROM Events WHERE eventCode = ?", [eventCode]);
+    const events = await query("SELECT idEvent FROM Events WHERE eventCode = ? AND year = ?", [eventCode, year]);
     if (!events.length) return res.status(404).json({ message: "Evento não encontrado" });
     const eventId = events[0].idEvent;
 
@@ -50,6 +51,7 @@ router.get("/", async function (req, res) {
 router.post("/", jsonParser, async function (req, res) {
   try {
     const eventCode = req.headers["eventcode"];
+    const year = parseInt(req.headers['year'], 10) || 2026;
     const user = req.user;
     const roles = user?.["https://myapp.example.com/roles"] ?? [];
     if (!roles.includes("admin"))
@@ -58,8 +60,8 @@ router.post("/", jsonParser, async function (req, res) {
     const idJudges = uuidv4();
     await query(
       `INSERT INTO Judges (idJudges, judgeName, Events_idEvent)
-       VALUES (?, ?, (SELECT idEvent FROM Events WHERE eventCode = ?))`,
-      [idJudges, req.body.judgeName, eventCode]
+       VALUES (?, ?, (SELECT idEvent FROM Events WHERE eventCode = ? AND year = ?))`,
+      [idJudges, req.body.judgeName, eventCode, year]
     );
 
     res.status(201).json({ idJudges, judgeName: req.body.judgeName, conflicts: [] });

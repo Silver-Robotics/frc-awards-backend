@@ -87,6 +87,7 @@ var jsonParser = bodyParser.json();
 /* GET awards listing filtered by eventCode (from header) */
 router.get("/", function (req, res, next) {
   const eventCode = req.headers.eventcode;
+  const year = parseInt(req.headers['year'], 10) || 2026;
 
   if (!eventCode) {
     return res.status(400).json({ error: "Header 'eventCode' é obrigatório." });
@@ -94,7 +95,7 @@ router.get("/", function (req, res, next) {
 
   // A query faz JOIN com Events para filtrar pelo código do evento
   const sql = `
-    SELECT 
+    SELECT
       a.*,
       t.value AS teamNumber,
       t.text AS teamName,
@@ -103,11 +104,11 @@ router.get("/", function (req, res, next) {
     FROM Awards a
     JOIN Events e ON a.Events_idEvent = e.idEvent
     JOIN Teams t ON a.Teams_idTeams = t.idTeams
-    WHERE e.eventCode = ?
+    WHERE e.eventCode = ? AND e.year = ?
     ORDER BY sort_order;
   `;
 
-  const values = [eventCode];
+  const values = [eventCode, year];
 
   db.query(sql, values, (err, result) => {
     if (err) {
@@ -128,6 +129,7 @@ router.get("/", function (req, res, next) {
 
 router.get("/non-nominated/teams", jsonParser, function (req, res) {
   const eventCode = req.headers.eventcode;
+  const year = parseInt(req.headers['year'], 10) || 2026;
 
   const sql = `
     SELECT t.*
@@ -136,12 +138,12 @@ router.get("/non-nominated/teams", jsonParser, function (req, res) {
     LEFT JOIN Awards a
       ON a.Teams_idTeams = t.idTeams
       AND a.Events_idEvent = e.idEvent
-    WHERE e.eventCode = ?
-    AND a.idAwards IS NULL 
+    WHERE e.eventCode = ? AND e.year = ?
+    AND a.idAwards IS NULL
     ORDER BY CAST(value AS UNSIGNED)
   `;
 
-  db.query(sql, [eventCode], (err, result) => {
+  db.query(sql, [eventCode, year], (err, result) => {
     if (err) {
       console.error(err);
       return res.status(500).json({ error: err });
@@ -281,13 +283,14 @@ router.post("/", upload.single("image"), async function (req, res) {
     }
   }
 
+  const year = parseInt(req.headers['year'], 10) || 2026;
   const sql =
     "INSERT INTO Awards (idAwards,awardName,motive,nominated,judge,category,Teams_idTeams,Events_idEvent,imagePath) " +
-    "VALUES (?,?,?,true,?,?,(SELECT idTeams FROM Teams WHERE value = ?),(SELECT idEvent FROM Events WHERE eventCode = ?),?)";
+    "VALUES (?,?,?,true,?,?,(SELECT idTeams FROM Teams WHERE value = ?),(SELECT idEvent FROM Events WHERE eventCode = ? AND year = ?),?)";
   const values = [
     uuidv4(), reqData.awardName, reqData.motive,
     reqData.judge, reqData.category, reqData.value,
-    req.headers["eventcode"], imageKey,
+    req.headers["eventcode"], year, imageKey,
   ];
 
   db.query(sql, values, function (err) {
