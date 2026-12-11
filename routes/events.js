@@ -51,16 +51,45 @@ const instanceFtc = axios.create({
 });
 
 
+function query(sql, params) {
+  return new Promise((resolve, reject) =>
+    db.query(sql, params, (err, rows) => (err ? reject(err) : resolve(rows)))
+  );
+}
+
+/* GET /api/events/by-codes?codes=brsp,brsq
+   Returns the event codes (from the provided list) that exist in the DB for the given year.
+   Used by the frontend to filter the combobox to only show events already created. */
+router.get("/by-codes", async function (req, res) {
+    const codes = (req.query.codes || "").split(",").map(c => c.trim().toLowerCase()).filter(Boolean);
+    const year = parseInt(req.headers['year'], 10) || 2026;
+
+    if (!codes.length) return res.json([]);
+
+    try {
+        const placeholders = codes.map(() => "?").join(",");
+        const rows = await query(
+            `SELECT eventCode FROM Events WHERE eventCode IN (${placeholders}) AND year = ?`,
+            [...codes, year]
+        );
+        res.json(rows.map(r => r.eventCode));
+    } catch (err) {
+        console.error("❌ GET /events/by-codes:", err.message);
+        res.status(500).json({ message: "Erro interno" });
+    }
+});
+
 /* GET event by eventCode from header */
 router.get("/", function (req, res, next) {
     const eventCode = req.headers.eventcode; // pega o eventCode do header
+    const year = parseInt(req.headers['year'], 10) || 2026;
 
     if (!eventCode) {
         return res.status(400).json({ message: "Header 'eventCode' não fornecido" });
     }
 
-    const sql = "SELECT * FROM Events WHERE eventCode = ?";
-    const values = [eventCode];
+    const sql = "SELECT * FROM Events WHERE eventCode = ? AND year = ?";
+    const values = [eventCode, year];
 
     db.query(sql, values, (err, result) => {
         if (err) {
@@ -87,11 +116,14 @@ router.post("/", jsonParser, async function (req, res) {
         const program = req.body.program.value;
         console.log("program", program)
         const instance = program == 'frc' ? instanceFrc : instanceFtc;
-        const year = program == 'frc' ? '2026' : '2025';
+        const dbYear = req.body.year ? parseInt(req.body.year, 10) : 2026;
+        // FTC season lags one year behind the app year selector; cap at latest published FTC season.
+        const FTC_LATEST_SEASON = 2026;
+        const seasonYear = program === 'frc' ? String(dbYear) : String(FTC_LATEST_SEASON);
 
 
         // 🔹 1. Buscar o evento na API da FIRST
-        const eventsResponse = await instance.get(`${year}/events`, {
+        const eventsResponse = await instance.get(`${seasonYear}/events`, {
             params: { eventCode: req.body.eventCode },
         });
         // Seleciona a propriedade de acordo com o programa
@@ -109,8 +141,8 @@ router.post("/", jsonParser, async function (req, res) {
 
         // 🔹 2. Inserir ou atualizar o evento
         const eventSql = `
-        INSERT INTO Events (idEvent,eventCode, name, location, startDate, endDate, program)
-        VALUES (?, ?, ?, ?, ?, ?,?)
+        INSERT INTO Events (idEvent, eventCode, year, name, location, startDate, endDate, program)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE
           name = VALUES(name),
           location = VALUES(location),
@@ -121,11 +153,12 @@ router.post("/", jsonParser, async function (req, res) {
         const eventValues = [
             uuidv4(),
             event.code,
+            dbYear,
             event.name,
             event.city,
             event.dateStart,
             event.dateEnd,
-            program.value
+            program
         ];
 
         console.log("VALORES", eventValues)
@@ -141,8 +174,8 @@ router.post("/", jsonParser, async function (req, res) {
                 } else {
                     // Já existia — buscar o ID atual
                     db.query(
-                        "SELECT idEvent FROM Events WHERE eventCode = ?",
-                        [event.code],
+                        "SELECT idEvent FROM Events WHERE eventCode = ? AND year = ?",
+                        [event.code, dbYear],
                         function (err, rows) {
                             if (err) return reject(err);
                             console.log("ℹ️ Evento já existia:", event.code);
@@ -154,7 +187,7 @@ router.post("/", jsonParser, async function (req, res) {
         });
 
         // 🔹 3. Buscar times do evento
-        const teamsResponse = await instance.get(`${year}/teams`, {
+        const teamsResponse = await instance.get(`${seasonYear}/teams`, {
             params: { eventCode: req.body.eventCode },
         });
 

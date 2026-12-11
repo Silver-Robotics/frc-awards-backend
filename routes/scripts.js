@@ -29,6 +29,7 @@ async function getEventCodeByScript(scriptId) {
 // ── GET /api/scripts ──────────────────────────────────────────────────────────
 router.get("/", async (req, res) => {
   const eventCode = req.headers["eventcode"];
+  const year = parseInt(req.headers['year'], 10) || 2026;
   if (!eventCode) return res.status(400).json({ message: "eventCode header required" });
 
   try {
@@ -36,9 +37,9 @@ router.get("/", async (req, res) => {
       `SELECT s.*
        FROM Scripts s
        JOIN Events e ON e.idEvent = s.Events_idEvent
-       WHERE e.eventCode = ?
+       WHERE e.eventCode = ? AND e.year = ?
        ORDER BY s.createdAt DESC`,
-      [eventCode]
+      [eventCode, year]
     );
     res.json(rows);
   } catch (err) {
@@ -51,6 +52,7 @@ router.get("/", async (req, res) => {
 // Any authenticated user can submit a script; it starts as 'pending'.
 router.post("/", jsonParser, async (req, res) => {
   const eventCode = req.headers["eventcode"];
+  const year = parseInt(req.headers['year'], 10) || 2026;
   if (!eventCode) return res.status(400).json({ message: "eventCode header required" });
 
   const { awardName, teamNumber, teamName, scriptText } = req.body;
@@ -65,7 +67,7 @@ router.post("/", jsonParser, async (req, res) => {
   const submittedBy = req.user?.name || req.user?.email || null;
 
   try {
-    const events = await query("SELECT idEvent FROM Events WHERE eventCode = ?", [eventCode]);
+    const events = await query("SELECT idEvent FROM Events WHERE eventCode = ? AND year = ?", [eventCode, year]);
     if (!events.length) return res.status(404).json({ message: "Event not found" });
     const eventId = events[0].idEvent;
 

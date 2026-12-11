@@ -20,8 +20,8 @@ function adminOnly(req, res) {
   return true;
 }
 
-async function resolveEvent(eventCode, res) {
-  const rows = await query("SELECT idEvent FROM Events WHERE eventCode = ?", [eventCode]);
+async function resolveEvent(eventCode, year, res) {
+  const rows = await query("SELECT idEvent FROM Events WHERE eventCode = ? AND year = ?", [eventCode, year]);
   if (!rows.length) { res.status(404).json({ message: "Evento não encontrado" }); return null; }
   return rows[0].idEvent;
 }
@@ -29,9 +29,10 @@ async function resolveEvent(eventCode, res) {
 // ── GET /api/impact-days ──────────────────────────────────────────────────────
 router.get("/", async (req, res) => {
   const eventCode = req.headers["eventcode"];
+  const year = parseInt(req.headers['year'], 10) || 2026;
   if (!eventCode) return res.status(400).json({ message: "Header 'eventCode' obrigatório" });
   try {
-    const eventId = await resolveEvent(eventCode, res);
+    const eventId = await resolveEvent(eventCode, year, res);
     if (!eventId) return;
     const rows = await query(
       "SELECT * FROM ImpactDays WHERE Events_idEvent = ? ORDER BY sortOrder, idDay",
@@ -48,11 +49,12 @@ router.get("/", async (req, res) => {
 router.post("/", jsonParser, async (req, res) => {
   if (!adminOnly(req, res)) return;
   const eventCode = req.headers["eventcode"];
+  const year = parseInt(req.headers['year'], 10) || 2026;
   if (!eventCode) return res.status(400).json({ message: "Header 'eventCode' obrigatório" });
   const { label, sortOrder = 0 } = req.body;
   if (!label) return res.status(400).json({ message: "Campo 'label' obrigatório" });
   try {
-    const eventId = await resolveEvent(eventCode, res);
+    const eventId = await resolveEvent(eventCode, year, res);
     if (!eventId) return;
     const idDay = uuidv4();
     await query(

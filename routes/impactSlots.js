@@ -20,8 +20,8 @@ function adminOnly(req, res) {
   return true;
 }
 
-async function resolveEvent(eventCode, res) {
-  const rows = await query("SELECT idEvent FROM Events WHERE eventCode = ?", [eventCode]);
+async function resolveEvent(eventCode, year, res) {
+  const rows = await query("SELECT idEvent FROM Events WHERE eventCode = ? AND year = ?", [eventCode, year]);
   if (!rows.length) { res.status(404).json({ message: "Evento não encontrado" }); return null; }
   return rows[0].idEvent;
 }
@@ -30,11 +30,12 @@ async function resolveEvent(eventCode, res) {
 // dayId e roomId são obrigatórios para filtrar por dia × sala.
 router.get("/", async (req, res) => {
   const eventCode = req.headers["eventcode"];
+  const year = parseInt(req.headers['year'], 10) || 2026;
   if (!eventCode) return res.status(400).json({ message: "Header 'eventCode' obrigatório" });
   const { dayId, roomId } = req.query;
   if (!dayId || !roomId) return res.status(400).json({ message: "Query params 'dayId' e 'roomId' obrigatórios" });
   try {
-    const eventId = await resolveEvent(eventCode, res);
+    const eventId = await resolveEvent(eventCode, year, res);
     if (!eventId) return;
     const rows = await query(
       `SELECT * FROM ImpactSlots
@@ -53,6 +54,7 @@ router.get("/", async (req, res) => {
 router.post("/", jsonParser, async (req, res) => {
   if (!adminOnly(req, res)) return;
   const eventCode = req.headers["eventcode"];
+  const year = parseInt(req.headers['year'], 10) || 2026;
   if (!eventCode) return res.status(400).json({ message: "Header 'eventCode' obrigatório" });
 
   const {
@@ -73,7 +75,7 @@ router.post("/", jsonParser, async (req, res) => {
     return res.status(400).json({ message: "slotType deve ser 'team', 'lunch' ou 'break'" });
 
   try {
-    const eventId = await resolveEvent(eventCode, res);
+    const eventId = await resolveEvent(eventCode, year, res);
     if (!eventId) return;
     const idSlot = uuidv4();
     await query(
