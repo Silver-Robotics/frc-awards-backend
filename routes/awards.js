@@ -10,6 +10,21 @@ const { v4: uuidv4 } = require("uuid");
 const { upload: s3Upload, signedUrl } = require("../lib/s3");
 const socketManager = require("../lib/socket");
 
+function query(sql, params) {
+  return new Promise((resolve, reject) =>
+    db.query(sql, params, (err, rows) => (err ? reject(err) : resolve(rows)))
+  );
+}
+
+function adminOnly(req, res) {
+  const roles = req.user?.["https://myapp.example.com/roles"] ?? [];
+  if (!roles.includes("admin")) {
+    res.status(403).json({ message: "Acesso negado" });
+    return false;
+  }
+  return true;
+}
+
 // Look up eventCode by Teams_idTeams (fire-and-forget socket helper)
 function emitByTeam(teamId) {
   db.query(
@@ -100,10 +115,12 @@ router.get("/", function (req, res, next) {
       t.value AS teamNumber,
       t.text AS teamName,
       t.school,
-      t.state
+      t.state,
+      CASE WHEN al.awardName IS NOT NULL THEN 1 ELSE 0 END AS locked
     FROM Awards a
     JOIN Events e ON a.Events_idEvent = e.idEvent
     JOIN Teams t ON a.Teams_idTeams = t.idTeams
+    LEFT JOIN AwardLocks al ON al.awardName = a.awardName AND al.Events_idEvent = a.Events_idEvent
     WHERE e.eventCode = ? AND e.year = ?
     ORDER BY sort_order;
   `;
@@ -188,11 +205,48 @@ router.put("/awarded", jsonParser, function (req, res) {
 
 });
 
+// ── PUT /awards/lock ─────────────────────────────────────────────────────────
+router.put("/lock", jsonParser, async function (req, res) {
+  if (!adminOnly(req, res)) return;
+  const { awardName, locked } = req.body;
+  const eventCode = req.headers["eventcode"];
+  const year = parseInt(req.headers['year'], 10) || 2026;
+  if (!awardName || !eventCode) return res.status(400).json({ message: "awardName e eventCode obrigatórios" });
+  try {
+    const events = await query("SELECT idEvent FROM Events WHERE eventCode = ? AND year = ?", [eventCode, year]);
+    if (!events.length) return res.status(404).json({ message: "Evento não encontrado" });
+    const eventId = events[0].idEvent;
+    if (locked) {
+      await query("INSERT IGNORE INTO AwardLocks (awardName, Events_idEvent) VALUES (?, ?)", [awardName, eventId]);
+    } else {
+      await query("DELETE FROM AwardLocks WHERE awardName = ? AND Events_idEvent = ?", [awardName, eventId]);
+    }
+    socketManager.emit(eventCode, "awards:changed");
+    res.json({ success: true, locked });
+  } catch (err) {
+    console.error("❌ PUT /awards/lock:", err.message);
+    res.status(500).json({ message: "Erro interno" });
+  }
+});
+
 router.put("/order", jsonParser, async function (req, res) {
   const updates = req.body.awards;
   console.log("updates", updates)
 
   try {
+    // Reject reorder if the award is locked
+    if (updates.length > 0) {
+      const lockCheck = await query(
+        `SELECT al.awardName FROM Awards a
+         JOIN AwardLocks al ON al.awardName = a.awardName AND al.Events_idEvent = a.Events_idEvent
+         WHERE a.idAwards = ? LIMIT 1`,
+        [updates[0].id]
+      );
+      if (lockCheck.length) {
+        return res.status(423).json({ error: "Award is locked" });
+      }
+    }
+
     const promises = updates.map(item => {
       return new Promise((resolve, reject) => {
         db.query(
