@@ -30,8 +30,14 @@ var orderRouter = require('./routes/order');
 var eventsRouter = require('./routes/events')
 var judgesRouter      = require('./routes/judges')
 var pairsRouter       = require('./routes/pairs')
-var awardGroupsRouter = require('./routes/awardGroups')
-var scriptsRouter     = require('./routes/scripts')
+var awardGroupsRouter  = require('./routes/awardGroups')
+var scriptsRouter      = require('./routes/scripts')
+var impactDaysRouter      = require('./routes/impactDays')
+var impactRoomsRouter     = require('./routes/impactRooms')
+var impactSlotsRouter     = require('./routes/impactSlots')
+var leadershipDaysRouter  = require('./routes/leadershipDays')
+var leadershipRoomsRouter = require('./routes/leadershipRooms')
+var leadershipSlotsRouter = require('./routes/leadershipSlots')
 
 
 //require('dotenv').config()
@@ -93,8 +99,14 @@ app.use('/api/order', orderRouter);
 app.use('/api/events', eventsRouter);
 app.use('/api/judges',       judgesRouter);
 app.use('/api/pairs',        pairsRouter);
-app.use('/api/award-groups', awardGroupsRouter);
-app.use('/api/scripts',     scriptsRouter);
+app.use('/api/award-groups',  awardGroupsRouter);
+app.use('/api/scripts',      scriptsRouter);
+app.use('/api/impact-days',       impactDaysRouter);
+app.use('/api/impact-rooms',      impactRoomsRouter);
+app.use('/api/impact-slots',      impactSlotsRouter);
+app.use('/api/leadership-days',   leadershipDaysRouter);
+app.use('/api/leadership-rooms',  leadershipRoomsRouter);
+app.use('/api/leadership-slots',  leadershipSlotsRouter);
 
 
 // catch 404 and forward to error handler

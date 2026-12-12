@@ -12,8 +12,8 @@ function query(sql, params) {
   );
 }
 
-async function getEventId(eventCode) {
-  const rows = await query("SELECT idEvent FROM Events WHERE eventCode = ?", [eventCode]);
+async function getEventId(eventCode, year) {
+  const rows = await query("SELECT idEvent FROM Events WHERE eventCode = ? AND year = ?", [eventCode, year]);
   if (!rows.length) throw new Error("Evento não encontrado");
   return rows[0].idEvent;
 }
@@ -24,11 +24,12 @@ async function getEventId(eventCode) {
 // the frontend applies its own defaults in that case.
 router.get("/", async function (req, res) {
   const eventCode = req.headers["eventcode"];
+  const year = parseInt(req.headers['year'], 10) || 2026;
   if (!eventCode)
     return res.status(400).json({ message: "Header 'eventCode' é obrigatório" });
 
   try {
-    const eventId = await getEventId(eventCode);
+    const eventId = await getEventId(eventCode, year);
     const rows = await query(
       "SELECT awardName, pairType, day2Group FROM Day2AwardGroups WHERE Events_idEvent = ?",
       [eventId]
@@ -45,6 +46,7 @@ router.get("/", async function (req, res) {
 // Body: { assignments: [{ awardName, pairType, day2Group }, ...] }
 router.put("/", jsonParser, async function (req, res) {
   const eventCode = req.headers["eventcode"];
+  const year = parseInt(req.headers['year'], 10) || 2026;
   if (!eventCode)
     return res.status(400).json({ message: "Header 'eventCode' é obrigatório" });
 
@@ -53,7 +55,7 @@ router.put("/", jsonParser, async function (req, res) {
     return res.status(400).json({ message: "'assignments' é obrigatório" });
 
   try {
-    const eventId = await getEventId(eventCode);
+    const eventId = await getEventId(eventCode, year);
 
     for (const { awardName, pairType, day2Group } of assignments) {
       await query(

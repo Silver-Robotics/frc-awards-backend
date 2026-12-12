@@ -13,8 +13,8 @@ function query(sql, params) {
   );
 }
 
-async function getEventId(eventCode) {
-  const rows = await query("SELECT idEvent FROM Events WHERE eventCode = ?", [eventCode]);
+async function getEventId(eventCode, year) {
+  const rows = await query("SELECT idEvent FROM Events WHERE eventCode = ? AND year = ?", [eventCode, year]);
   if (!rows.length) throw new Error("Evento não encontrado");
   return rows[0].idEvent;
 }
@@ -23,11 +23,12 @@ async function getEventId(eventCode) {
 // Returns all pairs for the event, each with their judges (including role) and teams.
 router.get("/", async function (req, res) {
   const eventCode = req.headers["eventcode"];
+  const year = parseInt(req.headers['year'], 10) || 2026;
   if (!eventCode)
     return res.status(400).json({ message: "Header 'eventCode' é obrigatório" });
 
   try {
-    const eventId = await getEventId(eventCode);
+    const eventId = await getEventId(eventCode, year);
     const pairs = await query(
       "SELECT idPair, type FROM Pairs WHERE Events_idEvent = ? ORDER BY sortOrder",
       [eventId]
@@ -69,11 +70,12 @@ router.get("/", async function (req, res) {
 // Creates a new empty pair for the event.
 router.post("/", jsonParser, async function (req, res) {
   const eventCode = req.headers["eventcode"];
+  const year = parseInt(req.headers['year'], 10) || 2026;
   if (!eventCode)
     return res.status(400).json({ message: "Header 'eventCode' é obrigatório" });
 
   try {
-    const eventId = await getEventId(eventCode);
+    const eventId = await getEventId(eventCode, year);
     const [{ maxOrder }] = await query(
       "SELECT COALESCE(MAX(sortOrder), 0) AS maxOrder FROM Pairs WHERE Events_idEvent = ?",
       [eventId]
