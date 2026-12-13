@@ -183,26 +183,37 @@ router.put("/", jsonParser, function (req, res) {
   });
 });
 
-router.put("/awarded", jsonParser, function (req, res) {
-  var sql = "UPDATE awards SET awarded = ? WHERE Teams_idTeams = ? AND awardName = ? ";
-  var sql2 = `UPDATE Awards SET nominated = ? WHERE Teams_idTeams = ? AND awardName <> ?`;
-  var values = [req.body.awarded, req.body.id, req.body.award];
-  var values2 = [!req.body.awarded, req.body.id, req.body.award];
+router.put("/awarded", jsonParser, async function (req, res) {
+  const { id, award } = req.body;
+  // Support both legacy boolean `awarded` and new integer `placement` (1/2/3/null)
+  let placement = req.body.placement !== undefined ? req.body.placement : null;
+  if (placement === undefined || placement === null) {
+    // Legacy: convert boolean awarded to placement
+    placement = req.body.awarded ? 1 : null;
+  }
+  const isAwarded = placement !== null;
 
+  try {
+    // Set placement on this team/award
+    await query(
+      "UPDATE Awards SET awarded = ?, placement = ? WHERE Teams_idTeams = ? AND awardName = ?",
+      [isAwarded ? 1 : 0, placement, id, award]
+    );
 
-  db.query(sql, values, function (err, result) {
-    if (err) throw err;
-    console.log("1 record updated");
-  });
+    // A215: clear placement from this team on all OTHER awards
+    if (isAwarded) {
+      await query(
+        "UPDATE Awards SET awarded = 0, placement = NULL WHERE Teams_idTeams = ? AND awardName <> ?",
+        [id, award]
+      );
+    }
 
-  db.query(sql2, values2, function (err, result) {
-    if (err) throw err;
-    console.log("1 record updated 2");
-    emitByTeam(req.body.id);
-    res.send("Inserted");
-  });
-
-
+    emitByTeam(id);
+    res.json({ ok: true, placement });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Erro ao atualizar placement" });
+  }
 });
 
 // ── PUT /awards/lock ─────────────────────────────────────────────────────────

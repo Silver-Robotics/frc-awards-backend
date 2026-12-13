@@ -38,6 +38,7 @@ var impactSlotsRouter     = require('./routes/impactSlots')
 var leadershipDaysRouter  = require('./routes/leadershipDays')
 var leadershipRoomsRouter = require('./routes/leadershipRooms')
 var leadershipSlotsRouter = require('./routes/leadershipSlots')
+var ftcLeadershipRouter   = require('./routes/ftcLeadership')
 
 
 //require('dotenv').config()
@@ -107,6 +108,7 @@ app.use('/api/impact-slots',      impactSlotsRouter);
 app.use('/api/leadership-days',   leadershipDaysRouter);
 app.use('/api/leadership-rooms',  leadershipRoomsRouter);
 app.use('/api/leadership-slots',  leadershipSlotsRouter);
+app.use('/api/ftc-leadership',    ftcLeadershipRouter);
 
 
 // catch 404 and forward to error handler
