@@ -233,4 +233,41 @@ router.post("/", jsonParser, function (req, res) {
   }
 });
 
+// ── DELETE /teams/:value — admin only, scoped to current event ───────────────
+router.delete("/:value", async function (req, res) {
+  const roles = req.user?.["https://myapp.example.com/roles"] ?? [];
+  if (!roles.includes("admin")) {
+    return res.status(403).json({ message: "Admin only" });
+  }
+
+  const eventCode = req.headers["eventcode"];
+  const year      = parseInt(req.headers["year"], 10) || 2026;
+  if (!eventCode) return res.status(400).json({ message: "eventCode header required" });
+
+  function query(sql, params) {
+    return new Promise((resolve, reject) =>
+      db.query(sql, params, (err, rows) => (err ? reject(err) : resolve(rows)))
+    );
+  }
+
+  try {
+    const events = await query("SELECT idEvent FROM Events WHERE eventCode = ? AND year = ?", [eventCode, year]);
+    if (!events.length) return res.status(404).json({ message: "Evento não encontrado" });
+    const idEvent = events[0].idEvent;
+
+    const teams = await query("SELECT idTeams FROM Teams WHERE value = ? AND Events_idEvent = ?", [req.params.value, idEvent]);
+    if (!teams.length) return res.status(404).json({ message: "Time não encontrado" });
+    const idTeams = teams[0].idTeams;
+
+    // Awards has NO ACTION FK — delete manually before removing the team
+    await query("DELETE FROM Awards WHERE Teams_idTeams = ? AND Events_idEvent = ?", [idTeams, idEvent]);
+    await query("DELETE FROM Teams WHERE idTeams = ?", [idTeams]);
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("❌ DELETE /teams/:value:", err.message);
+    res.status(500).json({ message: "Internal error" });
+  }
+});
+
 module.exports = router;
