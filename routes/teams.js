@@ -116,13 +116,33 @@ router.get("/:value", function (req, res, next) {
   });
 });
 
-/* GET teams listing by teamNumber. */
 router.put("/:value", jsonParser, function (req, res, next) {
-  var sql = "UPDATE Teams SET ?? = ? WHERE value = ?";
-  var values = [req.body.visit, req.body.newValue, req.params.value];
-  db.query(sql, values, (err, result) => {
-    if (err) throw err;
-    res.send(result);
+  const eventCode = req.headers["eventcode"];
+  const year      = parseInt(req.headers["year"], 10) || 2026;
+
+  if (!eventCode) {
+    var sql    = "UPDATE Teams SET ?? = ? WHERE value = ?";
+    var values = [req.body.visit, req.body.newValue, req.params.value];
+    return db.query(sql, values, (err, result) => {
+      if (err) throw err;
+      res.send(result);
+    });
+  }
+
+  // Scope the update to the specific event so the same team number in
+  // different years (e.g. BRBA-2026 vs BRBA-2027) doesn't cross-contaminate.
+  const sqlEvent = "SELECT idEvent FROM Events WHERE eventCode = ? AND year = ?";
+  db.query(sqlEvent, [eventCode, year], (err, eventRows) => {
+    if (err) return res.status(500).json({ message: "Erro ao buscar evento" });
+    if (!eventRows.length) return res.status(404).json({ message: "Evento não encontrado" });
+
+    const idEvent = eventRows[0].idEvent;
+    const sql    = "UPDATE Teams SET ?? = ? WHERE value = ? AND Events_idEvent = ?";
+    const values = [req.body.visit, req.body.newValue, req.params.value, idEvent];
+    db.query(sql, values, (err, result) => {
+      if (err) throw err;
+      res.send(result);
+    });
   });
 });
 
