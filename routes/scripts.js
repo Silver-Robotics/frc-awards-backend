@@ -56,6 +56,7 @@ router.post("/", jsonParser, async (req, res) => {
   if (!eventCode) return res.status(400).json({ message: "eventCode header required" });
 
   const { awardName, teamNumber, teamName, scriptText } = req.body;
+  const placement = req.body.placement ?? null;
   if (!awardName || !teamNumber || !teamName) {
     return res.status(400).json({ message: "awardName, teamNumber, and teamName are required" });
   }
@@ -74,14 +75,14 @@ router.post("/", jsonParser, async (req, res) => {
     const id = uuidv4();
     await query(
       `INSERT INTO Scripts
-         (idScripts, awardName, teamNumber, teamName, scriptText, status, submittedBy, Events_idEvent)
-       VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`,
-      [id, awardName, teamNumber, teamName, scriptText, submittedBy, eventId]
+         (idScripts, awardName, placement, teamNumber, teamName, scriptText, status, submittedBy, Events_idEvent)
+       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+      [id, awardName, placement, teamNumber, teamName, scriptText, submittedBy, eventId]
     );
 
     socketManager.emit(eventCode, "scripts:changed");
     res.status(201).json({
-      idScripts: id, awardName, teamNumber, teamName, scriptText,
+      idScripts: id, awardName, placement, teamNumber, teamName, scriptText,
       status: "pending", submittedBy,
     });
   } catch (err) {
