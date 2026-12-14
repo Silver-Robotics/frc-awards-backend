@@ -99,8 +99,70 @@ var jsonParser = bodyParser.json();
 //   });
 // //});
 
+const FTC_MCI_AWARDS = ["Innovate Award", "Design Award", "Control Award"];
+const FTC_TA_AWARDS  = ["Connect Award",  "Reach Award",  "Sustain Award"];
+
+/**
+ * For FTC events, keep "Inspire Award" rows in sync with team eligibility.
+ * A team qualifies when nominated in ALL THREE: MCI, TA, and Think Award.
+ * - Inserts rows for newly qualifying teams.
+ * - Removes rows for teams that lost eligibility (only if unplaced).
+ */
+async function syncInspireEligibility(eventId) {
+  const qualifying = await query(`
+    SELECT mci.Teams_idTeams
+    FROM (
+      SELECT DISTINCT Teams_idTeams FROM Awards
+      WHERE Events_idEvent = ? AND nominated = 1
+        AND awardName IN (?, ?, ?)
+    ) mci
+    INNER JOIN (
+      SELECT DISTINCT Teams_idTeams FROM Awards
+      WHERE Events_idEvent = ? AND nominated = 1
+        AND awardName IN (?, ?, ?)
+    ) ta    ON ta.Teams_idTeams = mci.Teams_idTeams
+    INNER JOIN (
+      SELECT DISTINCT Teams_idTeams FROM Awards
+      WHERE Events_idEvent = ? AND nominated = 1
+        AND awardName = 'Think Award'
+    ) think ON think.Teams_idTeams = mci.Teams_idTeams
+  `, [
+    eventId, ...FTC_MCI_AWARDS,
+    eventId, ...FTC_TA_AWARDS,
+    eventId,
+  ]);
+
+  const qualifyingIds = new Set(qualifying.map(r => r.Teams_idTeams));
+
+  const existing = await query(
+    "SELECT Teams_idTeams, placement FROM Awards WHERE Events_idEvent = ? AND awardName = 'Inspire Award'",
+    [eventId]
+  );
+  const existingById = new Map(existing.map(r => [r.Teams_idTeams, r]));
+
+  for (const id of qualifyingIds) {
+    if (!existingById.has(id)) {
+      await query(
+        `INSERT IGNORE INTO Awards
+           (Teams_idTeams, awardName, Events_idEvent, category, sort_order, nominated, awarded, placement)
+         VALUES (?, 'Inspire Award', ?, 'AE', 0, 1, 0, NULL)`,
+        [id, eventId]
+      );
+    }
+  }
+
+  for (const [id, row] of existingById) {
+    if (!qualifyingIds.has(id) && !row.placement) {
+      await query(
+        "DELETE FROM Awards WHERE Teams_idTeams = ? AND Events_idEvent = ? AND awardName = 'Inspire Award'",
+        [id, eventId]
+      );
+    }
+  }
+}
+
 /* GET awards listing filtered by eventCode (from header) */
-router.get("/", function (req, res, next) {
+router.get("/", async function (req, res) {
   const eventCode = req.headers.eventcode;
   const year = parseInt(req.headers['year'], 10) || 2026;
 
@@ -108,39 +170,47 @@ router.get("/", function (req, res, next) {
     return res.status(400).json({ error: "Header 'eventCode' é obrigatório." });
   }
 
-  // A query faz JOIN com Events para filtrar pelo código do evento
-  const sql = `
-    SELECT
-      a.*,
-      t.value AS teamNumber,
-      t.text AS teamName,
-      t.school,
-      t.state,
-      CASE WHEN al.awardName IS NOT NULL THEN 1 ELSE 0 END AS locked
-    FROM Awards a
-    JOIN Events e ON a.Events_idEvent = e.idEvent
-    JOIN Teams t ON a.Teams_idTeams = t.idTeams
-    LEFT JOIN AwardLocks al ON al.awardName = a.awardName AND al.Events_idEvent = a.Events_idEvent
-    WHERE e.eventCode = ? AND e.year = ?
-    ORDER BY sort_order;
-  `;
+  try {
+    // Look up event to know the program (FTC vs FRC) and idEvent
+    const events = await query(
+      "SELECT idEvent, program FROM Events WHERE eventCode = ? AND year = ?",
+      [eventCode, year]
+    );
+    if (!events.length) return res.status(404).json({ error: "Evento não encontrado." });
+    const { idEvent, program } = events[0];
 
-  const values = [eventCode, year];
-
-  db.query(sql, values, (err, result) => {
-    if (err) {
-      console.error("Erro ao buscar prêmios:", err);
-      return res.status(500).json({ error: "Erro interno ao buscar prêmios." });
+    // For FTC: keep Inspire Award rows in sync with team eligibility
+    if (program === "ftc") {
+      await syncInspireEligibility(idEvent);
     }
 
-    // Replace stored S3 keys with presigned URLs so the frontend can display them
-    const signed = result.map((row) => ({
+    const result = await query(`
+      SELECT
+        a.*,
+        t.value AS teamNumber,
+        t.text  AS teamName,
+        t.school,
+        t.state,
+        CASE WHEN al.awardName IS NOT NULL THEN 1 ELSE 0 END AS locked
+      FROM Awards a
+      JOIN Events e ON a.Events_idEvent = e.idEvent
+      JOIN Teams  t ON a.Teams_idTeams  = t.idTeams
+      LEFT JOIN AwardLocks al
+        ON al.awardName = a.awardName AND al.Events_idEvent = a.Events_idEvent
+      WHERE e.eventCode = ? AND e.year = ?
+      ORDER BY sort_order
+    `, [eventCode, year]);
+
+    const signed = result.map(row => ({
       ...row,
       imagePath: row.imagePath ? signedUrl(row.imagePath) : null,
     }));
 
     res.json(signed);
-  });
+  } catch (err) {
+    console.error("Erro ao buscar prêmios:", err);
+    res.status(500).json({ error: "Erro interno ao buscar prêmios." });
+  }
 });
 
 
