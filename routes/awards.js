@@ -143,10 +143,10 @@ async function syncInspireEligibility(eventId) {
   for (const id of qualifyingIds) {
     if (!existingById.has(id)) {
       await query(
-        `INSERT IGNORE INTO Awards
-           (Teams_idTeams, awardName, Events_idEvent, category, sort_order, nominated, awarded, placement)
-         VALUES (?, 'Inspire Award', ?, 'AE', 0, 1, 0, NULL)`,
-        [id, eventId]
+        `INSERT INTO Awards
+           (idAwards, Teams_idTeams, awardName, Events_idEvent, category, sort_order, nominated, awarded, placement)
+         VALUES (?, ?, 'Inspire Award', ?, 'AE', 0, 1, 0, NULL)`,
+        [uuidv4(), id, eventId]
       );
     }
   }
@@ -285,10 +285,10 @@ router.put("/awarded", jsonParser, async function (req, res) {
           [id]
         );
         await query(
-          `INSERT IGNORE INTO Awards
-            (Teams_idTeams, awardName, Events_idEvent, category, sort_order, nominated, awarded, placement)
-           VALUES (?, ?, ?, 'AE', ?, 1, ?, ?)`,
-          [id, award, events[0].idEvent, maxOrder[0].next, isAwarded ? 1 : 0, placement]
+          `INSERT INTO Awards
+            (idAwards, Teams_idTeams, awardName, Events_idEvent, category, sort_order, nominated, awarded, placement)
+           VALUES (?, ?, ?, ?, 'AE', ?, 1, ?, ?)`,
+          [uuidv4(), id, award, events[0].idEvent, maxOrder[0].next, isAwarded ? 1 : 0, placement]
         );
       }
     }
