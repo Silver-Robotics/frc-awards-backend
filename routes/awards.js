@@ -193,12 +193,35 @@ router.put("/awarded", jsonParser, async function (req, res) {
   }
   const isAwarded = placement !== null;
 
+  const eventCode = req.headers["eventcode"];
+  const year = parseInt(req.headers["year"], 10) || 2026;
+
   try {
-    // Set placement on this team/award
-    await query(
+    // Set placement on this team/award (upsert: insert row if it doesn't exist yet)
+    const updateResult = await query(
       "UPDATE Awards SET awarded = ?, placement = ? WHERE Teams_idTeams = ? AND awardName = ?",
       [isAwarded ? 1 : 0, placement, id, award]
     );
+
+    if (updateResult.affectedRows === 0 && isAwarded && eventCode) {
+      // No existing row — insert one (e.g. auto-generated Inspire Award teams)
+      const events = await query(
+        "SELECT idEvent FROM Events WHERE eventCode = ? AND year = ?",
+        [eventCode, year]
+      );
+      if (events.length > 0) {
+        const maxOrder = await query(
+          "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM Awards WHERE Teams_idTeams = ? ",
+          [id]
+        );
+        await query(
+          `INSERT IGNORE INTO Awards
+            (Teams_idTeams, awardName, Events_idEvent, category, sort_order, nominated, awarded, placement)
+           VALUES (?, ?, ?, 'AE', ?, 1, ?, ?)`,
+          [id, award, events[0].idEvent, maxOrder[0].next, isAwarded ? 1 : 0, placement]
+        );
+      }
+    }
 
     // A215: clear placement from this team on all OTHER awards
     if (isAwarded) {
