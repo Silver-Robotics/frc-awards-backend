@@ -109,22 +109,23 @@ const FTC_TA_AWARDS  = ["Connect Award",  "Reach Award",  "Sustain Award"];
  * - Removes rows for teams that lost eligibility (only if unplaced).
  */
 async function syncInspireEligibility(eventId) {
+  // A team qualifies for Inspire if it has at least one row in each of the
+  // three category groups (MCI, TA, Think) — nominated or in consideration.
+  // No nominated=1 filter: being in the judging pipeline for all 3 categories
+  // is enough to appear on the Inspire list.
   const qualifying = await query(`
     SELECT mci.Teams_idTeams
     FROM (
       SELECT DISTINCT Teams_idTeams FROM Awards
-      WHERE Events_idEvent = ? AND nominated = 1
-        AND awardName IN (?, ?, ?)
+      WHERE Events_idEvent = ? AND awardName IN (?, ?, ?)
     ) mci
     INNER JOIN (
       SELECT DISTINCT Teams_idTeams FROM Awards
-      WHERE Events_idEvent = ? AND nominated = 1
-        AND awardName IN (?, ?, ?)
+      WHERE Events_idEvent = ? AND awardName IN (?, ?, ?)
     ) ta    ON ta.Teams_idTeams = mci.Teams_idTeams
     INNER JOIN (
       SELECT DISTINCT Teams_idTeams FROM Awards
-      WHERE Events_idEvent = ? AND nominated = 1
-        AND awardName = 'Think Award'
+      WHERE Events_idEvent = ? AND awardName = 'Think Award'
     ) think ON think.Teams_idTeams = mci.Teams_idTeams
   `, [
     eventId, ...FTC_MCI_AWARDS,
